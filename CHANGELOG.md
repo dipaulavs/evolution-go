@@ -1,5 +1,16 @@
 # Evolution GO - Changelog
 
+## v0.7.0-loop9.1 (Loop9 production fork)
+
+**Base:** upstream tag `0.7.0`
+
+### 🐛 Bug Fixes
+- **Official WhatsApp notifications** — connection handling now respects the instance `always_online` setting. Instances with `always_online=false` send `PresenceUnavailable` and do not start the periodic presence scheduler, preventing the linked-device session from being left online and suppressing mobile push notifications.
+- **Message reactions** — reaction sends no longer force the reacted message ID as the outgoing reaction stanza ID, avoiding conflicts rejected by WhatsApp.
+
+### 📝 Docs
+- **Production patch guide** — added `LOOP9-PRODUCTION-PATCHES.md` with behavior, verification, build and rollback notes.
+
 ## v0.7.0
 
 **Docker:** `evoapicloud/evolution-go:0.7.0`
@@ -278,4 +289,3 @@ To contribute to the project:
 ---
 
 *Last updated: October 2025*
-

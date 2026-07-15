@@ -794,6 +794,11 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 }
 
 func schedulePresenceUpdates(mycli *MyClient) {
+	if !mycli.Instance.AlwaysOnline {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Always online is disabled, skipping presence updates", mycli.userID)
+		return
+	}
+
 	ticker := time.NewTicker(1 * time.Minute)
 	defer ticker.Stop()
 
@@ -801,10 +806,14 @@ func schedulePresenceUpdates(mycli *MyClient) {
 		select {
 		case <-ticker.C:
 			// Verificar se a instância ainda existe
-			_, err := mycli.instanceRepository.GetInstanceByID(mycli.userID)
+			instance, err := mycli.instanceRepository.GetInstanceByID(mycli.userID)
 			if err != nil {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Instance no longer exists, stopping presence updates", mycli.userID)
 				return // Encerra a goroutine se a instância não existir mais
+			}
+			if !instance.AlwaysOnline {
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Always online was disabled, stopping presence updates", mycli.userID)
+				return
 			}
 
 			processPresenceUpdates(mycli)
@@ -905,13 +914,19 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 
 			postMap["data"] = dataMap
 
-			go schedulePresenceUpdates(mycli)
+			presence := types.PresenceUnavailable
+			presenceLabel := "unavailable"
+			if mycli.Instance.AlwaysOnline {
+				presence = types.PresenceAvailable
+				presenceLabel = "available"
+				go schedulePresenceUpdates(mycli)
+			}
 
-			err := mycli.WAClient.SendPresence(context.Background(), types.PresenceAvailable)
+			err := mycli.WAClient.SendPresence(context.Background(), presence)
 			if err != nil {
-				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to send available presence %v", mycli.userID, err)
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to send %s presence %v", mycli.userID, presenceLabel, err)
 			} else {
-				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Marked self as available", mycli.userID)
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Marked self as %s (always online: %t)", mycli.userID, presenceLabel, mycli.Instance.AlwaysOnline)
 			}
 
 			mycli.Instance.Connected = true
