@@ -5,7 +5,7 @@ This branch records the Evolution Go source used by Loop9 production. It is base
 ## Release
 
 - Branch: `production/0.7.0-loop9`
-- Version: `0.7.0-loop9.6`
+- Version: `0.7.0-loop9.7`
 - Production image: `evolution-go:0.7.0-loop9.6`
 - Deployed: 2026-07-31
 
@@ -28,10 +28,10 @@ The `Connected` and `PushNameSetting` event handler always sent `PresenceAvailab
 
 The scheduler also reads the current instance setting before every cycle and stops if `always_online` was disabled after connection.
 
-The offline branch also reapplies whatsmeow's passive linked-device mode after
-the library's automatic active handshake and forces inactive delivery receipts.
-This keeps the webhook mirror connected without presenting it as the foreground
-WhatsApp client that competes with push notifications on the primary phone.
+The offline branch forces inactive delivery receipts. It deliberately does not
+call `SetPassive(true)` after connect: in production that extra IQ caused the
+linked websocket to receive periodic EOF disconnects, which delayed webhooks
+and left the inbox stale.
 
 ### Verification
 
@@ -39,18 +39,19 @@ For an instance configured with `always_online=false`, connection logs should co
 
 ```text
 Marked self as unavailable (always online: false)
-Passive linked-device mode enabled
+Inactive delivery receipts enabled for linked-device mode
 ```
 
 They must not contain a later `Marked self as available` entry for the same connection. The instance remains connected; only its linked-device presence changes.
 
-## Patch 2: passive linked-device notification mode
+## Patch 2: inactive linked-device delivery receipts
 
-`PresenceUnavailable` alone does not undo the active device state sent by
-whatsmeow immediately after a websocket connection. For instances with
-`always_online=false`, the event handler now calls `SetPassive(true)` and
-`SetForceActiveDeliveryReceipts(false)` after connection. It never calls
-`MarkRead`; `read_messages=false` remains the required instance setting.
+For instances with `always_online=false`, the event handler calls
+`SetForceActiveDeliveryReceipts(false)` after connection. This keeps incoming
+messages delivered to the webhook without sending an active/foreground
+delivery receipt. It never calls `MarkRead`; `read_messages=false` remains the
+required instance setting. `SetPassive(true)` is intentionally not forced
+because it caused recurring websocket EOFs in the linked runtime.
 
 ## Patch 3: reaction stanza IDs
 

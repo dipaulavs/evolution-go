@@ -15,12 +15,14 @@ func TestOfflineInstanceEnablesPassiveLinkedDeviceMode(t *testing.T) {
 	required := []string{
 		"if !mycli.Instance.AlwaysOnline {",
 		"mycli.WAClient.SetForceActiveDeliveryReceipts(false)",
-		"mycli.WAClient.SetPassive(context.Background(), true)",
-		"Passive linked-device mode enabled",
+		"Inactive delivery receipts enabled for linked-device mode",
 	}
 	for _, pattern := range required {
 		if !strings.Contains(string(source), pattern) {
 			t.Fatalf("passive notification-preserving pattern is missing: %q", pattern)
 		}
+	}
+	if strings.Contains(string(source), "SetPassive(context.Background(), true)") {
+		t.Fatal("offline linked-device mode must not force SetPassive(true), which causes periodic session EOFs")
 	}
 }

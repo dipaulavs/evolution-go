@@ -1,9 +1,9 @@
 # Evolution GO - Changelog
 
-## v0.7.0-loop9.6 (Loop9 production fork)
+## v0.7.0-loop9.7 (Loop9 production fork)
 
 ### 🐛 Bug Fixes
-- **Push no WhatsApp oficial** — instâncias com `always_online=false` agora voltam ao modo passivo logo após a conexão e forçam recibos de entrega inativos. Isso preserva o espelhamento de webhooks sem deixar o dispositivo vinculado competir com as notificações do telefone principal.
+- **Conexão estável e push no WhatsApp oficial** — instâncias com `always_online=false` continuam usando `PresenceUnavailable` e forçam recibos de entrega inativos, mas não enviam mais `SetPassive(true)` depois da conexão. Esse IQ estava provocando EOF periódico no websocket vinculado e atrasando os webhooks.
 - **Sem leitura automática** — o modo passivo não envia `MarkRead`; a configuração `read_messages=false` continua sendo respeitada.
 
 ## v0.7.0-loop9.1 (Loop9 production fork)
