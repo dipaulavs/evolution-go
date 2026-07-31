@@ -1,5 +1,13 @@
 # Evolution GO - Changelog
 
+## Validação final em produção — 2026-07-31
+
+- O usuário confirmou que o número 0822 voltou a entregar notificações nativas
+  no WhatsApp Business e mensagens em tempo real no Inbox.
+- O fluxo validado usa a imagem `evolution-go:0.7.0-loop9.8`, com
+  `always_online=false`, `read_messages=false` e webhook preservado durante
+  reconexões.
+
 ## v0.7.0-loop9.8 (Loop9 production fork)
 
 ### 🐛 Bug Fixes
