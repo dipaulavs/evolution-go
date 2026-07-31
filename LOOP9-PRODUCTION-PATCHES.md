@@ -5,8 +5,8 @@ This branch records the Evolution Go source used by Loop9 production. It is base
 ## Release
 
 - Branch: `production/0.7.0-loop9`
-- Version: `0.7.0-loop9.5`
-- Production image: `evolution-go:0.7.0-loop9.5`
+- Version: `0.7.0-loop9.6`
+- Production image: `evolution-go:0.7.0-loop9.6`
 - Deployed: 2026-07-31
 
 ## Patch 1: respect `always_online`
@@ -28,21 +28,35 @@ The `Connected` and `PushNameSetting` event handler always sent `PresenceAvailab
 
 The scheduler also reads the current instance setting before every cycle and stops if `always_online` was disabled after connection.
 
+The offline branch also reapplies whatsmeow's passive linked-device mode after
+the library's automatic active handshake and forces inactive delivery receipts.
+This keeps the webhook mirror connected without presenting it as the foreground
+WhatsApp client that competes with push notifications on the primary phone.
+
 ### Verification
 
 For an instance configured with `always_online=false`, connection logs should contain:
 
 ```text
 Marked self as unavailable (always online: false)
+Passive linked-device mode enabled
 ```
 
 They must not contain a later `Marked self as available` entry for the same connection. The instance remains connected; only its linked-device presence changes.
 
-## Patch 2: reaction stanza IDs
+## Patch 2: passive linked-device notification mode
+
+`PresenceUnavailable` alone does not undo the active device state sent by
+whatsmeow immediately after a websocket connection. For instances with
+`always_online=false`, the event handler now calls `SetPassive(true)` and
+`SetForceActiveDeliveryReceipts(false)` after connection. It never calls
+`MarkRead`; `read_messages=false` remains the required instance setting.
+
+## Patch 3: reaction stanza IDs
 
 The reaction service previously supplied the reacted message ID as `SendRequestExtra.ID` when sending the reaction. Reusing that ID could create a stanza conflict. The patched service lets whatsmeow generate the outgoing reaction stanza ID while the target message remains referenced inside the reaction payload.
 
-## Patch 3: current WhatsApp Web version in the websocket handshake
+## Patch 4: current WhatsApp Web version in the websocket handshake
 
 ### Symptom
 
@@ -75,7 +89,7 @@ The current revision remains dynamic and cached for one hour. A WhatsApp Web
 version change no longer requires rebuilding the image solely to change the
 handshake version.
 
-## Patch 4: recover a disconnected runtime client
+## Patch 5: recover a disconnected runtime client
 
 `POST /instance/connect` previously treated any existing pointer as a running
 client, even when `IsConnected()` was false. An explicit connect request
@@ -83,7 +97,7 @@ client, even when `IsConnected()` was false. An explicit connect request
 Webhook-only setting updates (`immediate=false`) do not interrupt an instance
 that is still starting.
 
-## Patch 5: single QR client and secret-safe logs
+## Patch 6: single QR client and secret-safe logs
 
 The API normally calls `/instance/connect` and `/instance/qr` back to back.
 Because `StartClient` runs in a goroutine, `/instance/qr` could observe the
@@ -96,7 +110,7 @@ the raw code. Those values are short-lived pairing credentials. QR persistence
 and the sanitized `QRCode` webhook remain handled by the dedicated channel. A
 regression test rejects the former console logging patterns.
 
-## Patch 6: never return a stale QR after restart
+## Patch 7: never return a stale QR after restart
 
 An unpaired instance can retain the last QR in the database after its websocket
 is restarted. That code belongs to the previous pairing session and is no
@@ -108,18 +122,18 @@ by the current websocket.
 
 ```bash
 docker build \
-  --build-arg VERSION=0.7.0-loop9.5 \
-  -t evolution-go:0.7.0-loop9.5 .
+  --build-arg VERSION=0.7.0-loop9.6 \
+  -t evolution-go:0.7.0-loop9.6 .
 
-docker build --target build -t evolution-go-build:0.7.0-loop9.5 .
-docker run --rm evolution-go-build:0.7.0-loop9.5 go test ./pkg/...
+docker build --target build -t evolution-go-build:0.7.0-loop9.6 .
+docker run --rm evolution-go-build:0.7.0-loop9.6 go test ./pkg/...
 ```
 
 Use a stop-first service update for WhatsApp workloads so the old and new tasks do not connect the same stored sessions concurrently:
 
 ```bash
 docker service update \
-  --image evolution-go:0.7.0-loop9.5 \
+  --image evolution-go:0.7.0-loop9.6 \
   --update-order stop-first \
   --update-parallelism 1 \
   --update-failure-action rollback \

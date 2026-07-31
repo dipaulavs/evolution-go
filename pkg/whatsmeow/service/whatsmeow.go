@@ -950,6 +950,20 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 				mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Marked self as %s (always online: %t)", mycli.userID, presenceLabel, mycli.Instance.AlwaysOnline)
 			}
 
+			if !mycli.Instance.AlwaysOnline {
+				// O whatsmeow ativa o dispositivo vinculado logo apos conectar. Em
+				// modo espelho isso pode disputar o push com o telefone principal,
+				// mesmo com PresenceUnavailable. Reaplica o modo passivo e garante
+				// recibos inativos sem marcar mensagens como lidas.
+				mycli.WAClient.SetForceActiveDeliveryReceipts(false)
+				err = mycli.WAClient.SetPassive(context.Background(), true)
+				if err != nil {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogWarn("[%s] Failed to enable passive linked-device mode: %v", mycli.userID, err)
+				} else {
+					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Passive linked-device mode enabled", mycli.userID)
+				}
+			}
+
 			mycli.Instance.Connected = true
 			mycli.Instance.DisconnectReason = ""
 			err = mycli.instanceRepository.UpdateConnected(mycli.Instance.Id, mycli.Instance.Connected, mycli.Instance.DisconnectReason)
