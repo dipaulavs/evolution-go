@@ -647,10 +647,6 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 						return
 					}
 
-					if w.config.LogType != "json" {
-						fmt.Println("QR code:\n", evt.Code)
-					}
-
 					image, _ := qrcode.Encode(evt.Code, qrcode.Medium, 256)
 					base64qrcode := "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
 

@@ -5,8 +5,8 @@ This branch records the Evolution Go source used by Loop9 production. It is base
 ## Release
 
 - Branch: `production/0.7.0-loop9`
-- Version: `0.7.0-loop9.4`
-- Production image: `evolution-go:0.7.0-loop9.4`
+- Version: `0.7.0-loop9.5`
+- Production image: `evolution-go:0.7.0-loop9.5`
 - Deployed: 2026-07-31
 
 ## Patch 1: respect `always_online`
@@ -91,9 +91,10 @@ runtime map a few milliseconds too early and start a second WhatsApp client for
 the same instance. The QR handler now waits up to two seconds for the client
 already started by `/instance/connect` before creating one itself.
 
-The generic whatsmeow event handler also no longer prints `events.QR` with
-`%+v`. Those raw codes are short-lived pairing credentials. QR persistence and
-the sanitized `QRCode` webhook remain handled by the dedicated QR channel.
+Neither the generic whatsmeow event handler nor the dedicated QR channel print
+the raw code. Those values are short-lived pairing credentials. QR persistence
+and the sanitized `QRCode` webhook remain handled by the dedicated channel. A
+regression test rejects the former console logging patterns.
 
 ## Patch 6: never return a stale QR after restart
 
@@ -107,18 +108,18 @@ by the current websocket.
 
 ```bash
 docker build \
-  --build-arg VERSION=0.7.0-loop9.4 \
-  -t evolution-go:0.7.0-loop9.4 .
+  --build-arg VERSION=0.7.0-loop9.5 \
+  -t evolution-go:0.7.0-loop9.5 .
 
-docker build --target build -t evolution-go-build:0.7.0-loop9.4 .
-docker run --rm evolution-go-build:0.7.0-loop9.4 go test ./pkg/...
+docker build --target build -t evolution-go-build:0.7.0-loop9.5 .
+docker run --rm evolution-go-build:0.7.0-loop9.5 go test ./pkg/...
 ```
 
 Use a stop-first service update for WhatsApp workloads so the old and new tasks do not connect the same stored sessions concurrently:
 
 ```bash
 docker service update \
-  --image evolution-go:0.7.0-loop9.4 \
+  --image evolution-go:0.7.0-loop9.5 \
   --update-order stop-first \
   --update-parallelism 1 \
   --update-failure-action rollback \
