@@ -520,6 +520,14 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 			}
 		}
 	} else {
+		// A QR persisted by an older websocket becomes invalid as soon as a
+		// fresh pairing session starts. Clear it before connecting so /qr can
+		// never return a stale credential while the new code is generated.
+		cd.Instance.Qrcode = ""
+		if err := w.instanceRepository.UpdateQrcode(cd.Instance.Id, ""); err != nil {
+			w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Failed to clear stale QR code before connecting: %v", cd.Instance.Id, err)
+		}
+
 		qrChan, err := client.GetQRChannel(context.Background())
 		if err != nil {
 			if !errors.Is(err, whatsmeow.ErrQRStoreContainsID) {

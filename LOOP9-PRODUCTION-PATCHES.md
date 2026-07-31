@@ -5,8 +5,8 @@ This branch records the Evolution Go source used by Loop9 production. It is base
 ## Release
 
 - Branch: `production/0.7.0-loop9`
-- Version: `0.7.0-loop9.3`
-- Production image: `evolution-go:0.7.0-loop9.3`
+- Version: `0.7.0-loop9.4`
+- Production image: `evolution-go:0.7.0-loop9.4`
 - Deployed: 2026-07-31
 
 ## Patch 1: respect `always_online`
@@ -95,22 +95,30 @@ The generic whatsmeow event handler also no longer prints `events.QR` with
 `%+v`. Those raw codes are short-lived pairing credentials. QR persistence and
 the sanitized `QRCode` webhook remain handled by the dedicated QR channel.
 
+## Patch 6: never return a stale QR after restart
+
+An unpaired instance can retain the last QR in the database after its websocket
+is restarted. That code belongs to the previous pairing session and is no
+longer valid. `StartClient` now clears the stored QR before opening a fresh
+pairing channel. The API therefore waits for and returns only the code generated
+by the current websocket.
+
 ## Build and test
 
 ```bash
 docker build \
-  --build-arg VERSION=0.7.0-loop9.3 \
-  -t evolution-go:0.7.0-loop9.3 .
+  --build-arg VERSION=0.7.0-loop9.4 \
+  -t evolution-go:0.7.0-loop9.4 .
 
-docker build --target build -t evolution-go-build:0.7.0-loop9.3 .
-docker run --rm evolution-go-build:0.7.0-loop9.3 go test ./pkg/...
+docker build --target build -t evolution-go-build:0.7.0-loop9.4 .
+docker run --rm evolution-go-build:0.7.0-loop9.4 go test ./pkg/...
 ```
 
 Use a stop-first service update for WhatsApp workloads so the old and new tasks do not connect the same stored sessions concurrently:
 
 ```bash
 docker service update \
-  --image evolution-go:0.7.0-loop9.3 \
+  --image evolution-go:0.7.0-loop9.4 \
   --update-order stop-first \
   --update-parallelism 1 \
   --update-failure-action rollback \
