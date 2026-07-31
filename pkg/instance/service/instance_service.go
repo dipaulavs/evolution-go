@@ -114,6 +114,10 @@ type ForceReconnectStruct struct {
 	Number string `json:"number"`
 }
 
+func shouldRestartRuntimeClient(immediate bool, clientExists bool, clientConnected bool) bool {
+	return immediate && clientExists && !clientConnected
+}
+
 func (i *instances) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
 	logger := i.loggerWrapper.GetLogger(instanceId)
 	client := i.clientPointer[instanceId]
@@ -243,6 +247,17 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 		isInstanceRunning = false
 	} else {
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance settings updated successfully in runtime", instance.Id)
+		isInstanceRunning = true
+	}
+
+	runtimeClient := i.clientPointer[instance.Id]
+	if shouldRestartRuntimeClient(data.Immediate, runtimeClient != nil, runtimeClient != nil && runtimeClient.IsConnected()) {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Immediate connect requested for a disconnected runtime client; restarting it", instance.Id)
+		err = i.whatsmeowService.ReconnectClient(instance.Id)
+		if err != nil {
+			i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to restart disconnected runtime client: %v", instance.Id, err)
+			return nil, "", "", err
+		}
 		isInstanceRunning = true
 	}
 

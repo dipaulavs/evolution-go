@@ -5,9 +5,9 @@ This branch records the Evolution Go source used by Loop9 production. It is base
 ## Release
 
 - Branch: `production/0.7.0-loop9`
-- Version: `0.7.0-loop9.1`
-- Production image: `evolution-go:0.7.0-presence-offline-20260715`
-- Deployed: 2026-07-15
+- Version: `0.7.0-loop9.2`
+- Production image: `evolution-go:0.7.0-loop9.2`
+- Deployed: 2026-07-31
 
 ## Patch 1: respect `always_online`
 
@@ -42,31 +42,74 @@ They must not contain a later `Marked self as available` entry for the same conn
 
 The reaction service previously supplied the reacted message ID as `SendRequestExtra.ID` when sending the reaction. Reusing that ID could create a stanza conflict. The patched service lets whatsmeow generate the outgoing reaction stanza ID while the target message remains referenced inside the reaction payload.
 
+## Patch 3: current WhatsApp Web version in the websocket handshake
+
+### Symptom
+
+Creating or reconnecting an instance never produced a QR code. The WhatsApp
+websocket closed every attempt with:
+
+```text
+Client outdated (405) connect failure (client version: 2.3000.1035920091)
+```
+
+### Root cause
+
+Evolution Go already fetched the current `client_revision` from
+`https://web.whatsapp.com/sw.js`, but only copied it to
+`store.DeviceProps.Version`. That field is used for linked-device registration.
+The websocket handshake uses `store.BaseClientPayload.UserAgent.AppVersion`
+and the global version/hash maintained by `store.SetWAVersion`, which therefore
+kept the old version embedded in the vendored whatsmeow revision.
+
+### Behavior after the patch
+
+`applyWhatsAppVersion` applies the same validated version to all three
+whatsmeow inputs:
+
+- the global version and build hash;
+- the websocket client payload;
+- linked-device registration properties.
+
+The current revision remains dynamic and cached for one hour. A WhatsApp Web
+version change no longer requires rebuilding the image solely to change the
+handshake version.
+
+## Patch 4: recover a disconnected runtime client
+
+`POST /instance/connect` previously treated any existing pointer as a running
+client, even when `IsConnected()` was false. An explicit connect request
+(`immediate=true`) now restarts that stale runtime via `ReconnectClient`.
+Webhook-only setting updates (`immediate=false`) do not interrupt an instance
+that is still starting.
+
 ## Build and test
 
 ```bash
 docker build \
-  --build-arg VERSION=0.7.0-loop9.1 \
-  -t evolution-go:0.7.0-loop9.1 .
+  --build-arg VERSION=0.7.0-loop9.2 \
+  -t evolution-go:0.7.0-loop9.2 .
 
-docker build --target build -t evolution-go-build:0.7.0-loop9.1 .
-docker run --rm evolution-go-build:0.7.0-loop9.1 \
-  go test ./pkg/whatsmeow/service ./pkg/message/service
+docker build --target build -t evolution-go-build:0.7.0-loop9.2 .
+docker run --rm evolution-go-build:0.7.0-loop9.2 go test ./pkg/...
 ```
 
 Use a stop-first service update for WhatsApp workloads so the old and new tasks do not connect the same stored sessions concurrently:
 
 ```bash
 docker service update \
-  --image evolution-go:0.7.0-loop9.1 \
+  --image evolution-go:0.7.0-loop9.2 \
   --update-order stop-first \
   --update-parallelism 1 \
   --update-failure-action rollback \
   evolutiongo_api
 ```
 
-Rollback by updating the service to the previously deployed image tag.
+Rollback by updating the service to
+`evolution-go:0.7.0-presence-offline-20260715`.
 
 ## Maintenance rule
 
-When rebasing onto a newer upstream release, re-evaluate both patches instead of applying them blindly. The upstream event handler or whatsmeow send semantics may have changed.
+When rebasing onto a newer upstream release, re-evaluate all patches instead
+of applying them blindly. The upstream event handler, whatsmeow version
+handling or send semantics may have changed.

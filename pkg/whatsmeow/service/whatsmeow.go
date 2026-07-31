@@ -69,6 +69,28 @@ type clientVersion struct {
 	Patch int
 }
 
+func applyWhatsAppVersion(version clientVersion) {
+	if version.Major <= 0 || version.Minor <= 0 || version.Patch <= 0 {
+		return
+	}
+
+	waVersion := store.WAVersionContainer{
+		uint32(version.Major),
+		uint32(version.Minor),
+		uint32(version.Patch),
+	}
+
+	// The websocket handshake reads the global whatsmeow client payload,
+	// while linked-device registration reads DeviceProps. Keep both in sync.
+	// The vendored whatsmeow revision predates the fix that made
+	// SetWAVersion update BaseClientPayload, so update it explicitly too.
+	store.SetWAVersion(waVersion)
+	store.BaseClientPayload.UserAgent.AppVersion = waVersion.ProtoAppVersion()
+	store.DeviceProps.Version.Primary = proto.Uint32(waVersion[0])
+	store.DeviceProps.Version.Secondary = proto.Uint32(waVersion[1])
+	store.DeviceProps.Version.Tertiary = proto.Uint32(waVersion[2])
+}
+
 type whatsmeowService struct {
 	instanceRepository instance_repository.InstanceRepository
 	authDB             *sql.DB
@@ -356,17 +378,8 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	if w.config.WhatsappVersionMajor != 0 && w.config.WhatsappVersionMinor != 0 && w.config.WhatsappVersionPatch != 0 {
 		w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Setting whatsapp version to %d.%d.%d", cd.Instance.Id, w.config.WhatsappVersionMajor, w.config.WhatsappVersionMinor, w.config.WhatsappVersionPatch)
 		version.Major = w.config.WhatsappVersionMajor
-		if err == nil {
-			store.DeviceProps.Version.Primary = proto.Uint32(uint32(version.Major))
-		}
 		version.Minor = w.config.WhatsappVersionMinor
-		if err == nil {
-			store.DeviceProps.Version.Secondary = proto.Uint32(uint32(version.Minor))
-		}
 		version.Patch = w.config.WhatsappVersionPatch
-		if err == nil {
-			store.DeviceProps.Version.Tertiary = proto.Uint32(uint32(version.Patch))
-		}
 	} else {
 		// Try to fetch version from WhatsApp Web
 		webVersion, err := fetchWhatsAppWebVersion()
@@ -375,11 +388,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		} else {
 			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Setting whatsapp version from web to %d.%d.%d", cd.Instance.Id, webVersion.Major, webVersion.Minor, webVersion.Patch)
 			version = *webVersion
-			store.DeviceProps.Version.Primary = proto.Uint32(uint32(version.Major))
-			store.DeviceProps.Version.Secondary = proto.Uint32(uint32(version.Minor))
-			store.DeviceProps.Version.Tertiary = proto.Uint32(uint32(version.Patch))
 		}
 	}
+	applyWhatsAppVersion(version)
 
 	// 🔒 FIX: Sempre criar logger, mesmo que WaDebug esteja vazio
 	// Usar "INFO" como nível mínimo para garantir que logs importantes apareçam
