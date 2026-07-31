@@ -1,5 +1,11 @@
 # Evolution GO - Changelog
 
+## v0.7.0-loop9.8 (Loop9 production fork)
+
+### 🐛 Bug Fixes
+- **Webhook preservado ao reconectar** — `POST /instance/connect` não apaga mais o webhook existente quando `webhookUrl` é omitido. O campo só é alterado quando aparece explicitamente no JSON; uma string vazia explícita continua permitindo limpar a configuração.
+- **Inbox em tempo real** — evita que uma tentativa de reconexão deixe a instância conectada ao WhatsApp, mas sem entregar novas mensagens ao backend do mAI Negotiator.
+
 ## v0.7.0-loop9.7 (Loop9 production fork)
 
 ### 🐛 Bug Fixes

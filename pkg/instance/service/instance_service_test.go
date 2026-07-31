@@ -24,3 +24,19 @@ func TestShouldRestartRuntimeClient(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyOptionalWebhook(t *testing.T) {
+	current := "https://example.test/webhooks/instance-secret"
+	replacement := "https://example.test/webhooks/new-secret"
+	empty := ""
+
+	if got := applyOptionalWebhook(current, nil); got != current {
+		t.Fatalf("omitted webhook erased routing: got %q, want %q", got, current)
+	}
+	if got := applyOptionalWebhook(current, &replacement); got != replacement {
+		t.Fatalf("replacement webhook not applied: got %q, want %q", got, replacement)
+	}
+	if got := applyOptionalWebhook(current, &empty); got != "" {
+		t.Fatalf("explicit empty webhook should clear routing, got %q", got)
+	}
+}

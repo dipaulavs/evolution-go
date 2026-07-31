@@ -5,8 +5,8 @@ This branch records the Evolution Go source used by Loop9 production. It is base
 ## Release
 
 - Branch: `production/0.7.0-loop9`
-- Version: `0.7.0-loop9.7`
-- Production image: `evolution-go:0.7.0-loop9.6`
+- Version: `0.7.0-loop9.8`
+- Production image: `evolution-go:0.7.0-loop9.8`
 - Deployed: 2026-07-31
 
 ## Patch 1: respect `always_online`
@@ -119,22 +119,33 @@ longer valid. `StartClient` now clears the stored QR before opening a fresh
 pairing channel. The API therefore waits for and returns only the code generated
 by the current websocket.
 
+## Patch 8: preserve webhook routing on reconnect
+
+`POST /instance/connect` is also used to start or recover an existing runtime.
+Those calls commonly omit `webhookUrl`. The previous handler converted the
+omitted JSON field to an empty Go string and persisted it, leaving WhatsApp
+connected but silently stopping all webhook delivery.
+
+`webhookUrl` is now optional. Omission preserves the stored URL; an explicit
+empty string still clears it. This keeps reconnect compatible while preventing
+the mAI Negotiator Inbox from losing its event source.
+
 ## Build and test
 
 ```bash
 docker build \
-  --build-arg VERSION=0.7.0-loop9.6 \
-  -t evolution-go:0.7.0-loop9.6 .
+  --build-arg VERSION=0.7.0-loop9.8 \
+  -t evolution-go:0.7.0-loop9.8 .
 
-docker build --target build -t evolution-go-build:0.7.0-loop9.6 .
-docker run --rm evolution-go-build:0.7.0-loop9.6 go test ./pkg/...
+docker build --target build -t evolution-go-build:0.7.0-loop9.8 .
+docker run --rm evolution-go-build:0.7.0-loop9.8 go test ./pkg/...
 ```
 
 Use a stop-first service update for WhatsApp workloads so the old and new tasks do not connect the same stored sessions concurrently:
 
 ```bash
 docker service update \
-  --image evolution-go:0.7.0-loop9.6 \
+  --image evolution-go:0.7.0-loop9.8 \
   --update-order stop-first \
   --update-parallelism 1 \
   --update-failure-action rollback \

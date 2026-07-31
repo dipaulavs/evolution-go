@@ -72,13 +72,20 @@ type CreateStruct struct {
 }
 
 type ConnectStruct struct {
-	WebhookUrl      string   `json:"webhookUrl"`
+	WebhookUrl      *string  `json:"webhookUrl"`
 	Subscribe       []string `json:"subscribe"`
 	Immediate       bool     `json:"immediate"`
 	Phone           string   `json:"phone"`
 	RabbitmqEnable  string   `json:"rabbitmqEnable"`
 	WebSocketEnable string   `json:"websocketEnable"`
 	NatsEnable      string   `json:"natsEnable"`
+}
+
+func applyOptionalWebhook(current string, requested *string) string {
+	if requested == nil {
+		return current
+	}
+	return *requested
 }
 
 type StatusStruct struct {
@@ -226,7 +233,10 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 	eventString := strings.Join(subscribedEvents, ",")
 
 	instance.Events = eventString
-	instance.Webhook = data.WebhookUrl
+	// A reconnect/start request commonly omits webhookUrl. Treat omission as
+	// "keep the current routing" instead of silently erasing it. An explicit
+	// empty string still clears the webhook when that is actually requested.
+	instance.Webhook = applyOptionalWebhook(instance.Webhook, data.WebhookUrl)
 	instance.RabbitmqEnable = data.RabbitmqEnable
 	instance.NatsEnable = data.NatsEnable
 	instance.WebSocketEnable = data.WebSocketEnable
