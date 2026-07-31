@@ -871,6 +871,12 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 	doWebhook := false
 
 	switch evt := rawEvt.(type) {
+	case *events.QR:
+		// The dedicated QR channel below already persists and publishes a
+		// sanitized QRCode event. Never log the raw QR codes here: they are
+		// short-lived pairing credentials.
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] QR event received and handled by the dedicated QR channel", mycli.userID)
+		return
 	case *events.AppStateSyncComplete:
 		if len(mycli.WAClient.Store.PushName) > 0 && evt.Name == appstate.WAPatchCriticalBlock {
 			err := mycli.WAClient.SendPresence(context.Background(), types.PresenceUnavailable)

@@ -420,6 +420,18 @@ func (i instances) GetQr(instance *instance_model.Instance) (*QrcodeStruct, erro
 	logger := i.loggerWrapper.GetLogger(instance.Id)
 	client := i.clientPointer[instance.Id]
 
+	// /instance/connect starts StartClient in a goroutine. The backend requests
+	// /instance/qr immediately afterwards, so give that goroutine a short
+	// window to publish its runtime client before deciding to start another
+	// one for the same instance.
+	if client == nil {
+		logger.LogInfo("[%s] Waiting for the client started by /instance/connect", instance.Id)
+		for attempt := 0; attempt < 20 && client == nil; attempt++ {
+			time.Sleep(100 * time.Millisecond)
+			client = i.clientPointer[instance.Id]
+		}
+	}
+
 	// Se não há cliente ou o cliente está logado, precisamos iniciar um novo cliente
 	if client == nil || client.IsLoggedIn() {
 		if client != nil && client.IsLoggedIn() {
