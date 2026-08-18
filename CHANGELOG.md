@@ -1,5 +1,27 @@
 # Evolution GO - Changelog
 
+## v0.7.2-loop9.1
+
+**Docker:** `evolution-go:0.7.2-loop9.1`
+
+Loop9 production release based on upstream `0.7.2`. It retains the validated
+notification, dynamic WhatsApp version and webhook-routing safeguards from the
+previous `0.7.0-loop9.8` image.
+
+### Production safety fixes
+
+- QR timeout and logout no longer restart an unauthenticated client. This stops
+  the infinite QR-generation loop that can extend WhatsApp device-link limits.
+- Reconnect requests that omit `webhookUrl` preserve the stored webhook.
+- Explicit reconnect recovers a stale disconnected runtime client.
+- A fresh pairing session clears the previous persisted QR before connecting.
+- QR pairing credentials are not printed to container logs.
+- Instances with `always_online=false` remain unavailable and use inactive
+  delivery receipts, preserving phone notifications without forcing passive
+  mode.
+- The current WhatsApp Web revision is applied consistently to the websocket
+  handshake and linked-device registration payload.
+
 ## v0.7.2
 
 **Docker:** `evoapicloud/evolution-go:0.7.2`
@@ -348,4 +370,3 @@ To contribute to the project:
 ---
 
 *Last updated: October 2025*
-

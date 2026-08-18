@@ -73,13 +73,20 @@ type CreateStruct struct {
 }
 
 type ConnectStruct struct {
-	WebhookUrl      string   `json:"webhookUrl"`
+	WebhookUrl      *string  `json:"webhookUrl"`
 	Subscribe       []string `json:"subscribe"`
 	Immediate       bool     `json:"immediate"`
 	Phone           string   `json:"phone"`
 	RabbitmqEnable  string   `json:"rabbitmqEnable"`
 	WebSocketEnable string   `json:"websocketEnable"`
 	NatsEnable      string   `json:"natsEnable"`
+}
+
+func applyOptionalWebhook(current string, requested *string) string {
+	if requested == nil {
+		return current
+	}
+	return *requested
 }
 
 type StatusStruct struct {
@@ -120,6 +127,10 @@ type SetProxyStruct struct {
 
 type ForceReconnectStruct struct {
 	Number string `json:"number"`
+}
+
+func shouldRestartRuntimeClient(immediate bool, clientExists bool, clientConnected bool) bool {
+	return immediate && clientExists && !clientConnected
 }
 
 func (i *instances) ensureClientConnected(instanceId string) (*whatsmeow.Client, error) {
@@ -230,7 +241,9 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 	eventString := strings.Join(subscribedEvents, ",")
 
 	instance.Events = eventString
-	instance.Webhook = data.WebhookUrl
+	// Reconnect/start calls usually omit webhookUrl. Preserve the existing route
+	// in that case; an explicit empty string still clears it intentionally.
+	instance.Webhook = applyOptionalWebhook(instance.Webhook, data.WebhookUrl)
 	instance.RabbitmqEnable = data.RabbitmqEnable
 	instance.NatsEnable = data.NatsEnable
 	instance.WebSocketEnable = data.WebSocketEnable
@@ -251,6 +264,17 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 		isInstanceRunning = false
 	} else {
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Instance settings updated successfully in runtime", instance.Id)
+		isInstanceRunning = true
+	}
+
+	runtimeClient := i.clientPointer[instance.Id]
+	if shouldRestartRuntimeClient(data.Immediate, runtimeClient != nil, runtimeClient != nil && runtimeClient.IsConnected()) {
+		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Immediate connect requested for a disconnected runtime client; restarting it", instance.Id)
+		err = i.whatsmeowService.ReconnectClient(instance.Id)
+		if err != nil {
+			i.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Failed to restart disconnected runtime client: %v", instance.Id, err)
+			return nil, "", "", err
+		}
 		isInstanceRunning = true
 	}
 

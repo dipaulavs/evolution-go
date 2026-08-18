@@ -76,6 +76,26 @@ type clientVersion struct {
 	Patch int
 }
 
+func applyWhatsAppVersion(version clientVersion) {
+	if version.Major <= 0 || version.Minor <= 0 || version.Patch <= 0 {
+		return
+	}
+
+	waVersion := store.WAVersionContainer{
+		uint32(version.Major),
+		uint32(version.Minor),
+		uint32(version.Patch),
+	}
+
+	// The websocket handshake and linked-device registration use different
+	// payloads. Keep both synchronized with WhatsApp Web's current revision.
+	store.SetWAVersion(waVersion)
+	store.BaseClientPayload.UserAgent.AppVersion = waVersion.ProtoAppVersion()
+	store.DeviceProps.Version.Primary = proto.Uint32(waVersion[0])
+	store.DeviceProps.Version.Secondary = proto.Uint32(waVersion[1])
+	store.DeviceProps.Version.Tertiary = proto.Uint32(waVersion[2])
+}
+
 type whatsmeowService struct {
 	instanceRepository instance_repository.InstanceRepository
 	authDB             *sql.DB
@@ -378,17 +398,8 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 	if w.config.WhatsappVersionMajor != 0 && w.config.WhatsappVersionMinor != 0 && w.config.WhatsappVersionPatch != 0 {
 		w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Setting whatsapp version to %d.%d.%d", cd.Instance.Id, w.config.WhatsappVersionMajor, w.config.WhatsappVersionMinor, w.config.WhatsappVersionPatch)
 		version.Major = w.config.WhatsappVersionMajor
-		if err == nil {
-			store.DeviceProps.Version.Primary = proto.Uint32(uint32(version.Major))
-		}
 		version.Minor = w.config.WhatsappVersionMinor
-		if err == nil {
-			store.DeviceProps.Version.Secondary = proto.Uint32(uint32(version.Minor))
-		}
 		version.Patch = w.config.WhatsappVersionPatch
-		if err == nil {
-			store.DeviceProps.Version.Tertiary = proto.Uint32(uint32(version.Patch))
-		}
 	} else {
 		// Try to fetch version from WhatsApp Web
 		webVersion, err := fetchWhatsAppWebVersion()
@@ -397,11 +408,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		} else {
 			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Setting whatsapp version from web to %d.%d.%d", cd.Instance.Id, webVersion.Major, webVersion.Minor, webVersion.Patch)
 			version = *webVersion
-			store.DeviceProps.Version.Primary = proto.Uint32(uint32(version.Major))
-			store.DeviceProps.Version.Secondary = proto.Uint32(uint32(version.Minor))
-			store.DeviceProps.Version.Tertiary = proto.Uint32(uint32(version.Patch))
 		}
 	}
+	applyWhatsAppVersion(version)
 
 	// 🔒 FIX: Sempre criar logger, mesmo que WaDebug esteja vazio
 	// Usar "INFO" como nível mínimo para garantir que logs importantes apareçam
@@ -533,6 +542,14 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 			}
 		}
 	} else {
+		// A QR code persisted by a previous websocket is invalid after a new
+		// pairing session starts. Clear it before connecting so callers never
+		// receive a stale pairing credential.
+		cd.Instance.Qrcode = ""
+		if err := w.instanceRepository.UpdateQrcode(cd.Instance.Id, ""); err != nil {
+			w.loggerWrapper.GetLogger(cd.Instance.Id).LogWarn("[%s] Failed to clear stale QR code before connecting: %v", cd.Instance.Id, err)
+		}
+
 		// New-device pairing. We intentionally do NOT use client.GetQRChannel:
 		// in the installed whatsmeow its qrChannel handler auto-confirms a
 		// passkey ceremony (SkipHandoffUX) and Disconnects the socket when the
@@ -624,9 +641,9 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 				go mycli.service.SendToGlobalQueues(postMap["event"].(string), values, mycli.userID)
 			}
 
-			// restart client
-			w.loggerWrapper.GetLogger(cd.Instance.Id).LogInfo("[%s] Restarting client", cd.Instance.Id)
-			w.StartClient(cd)
+			// A stop/logout/QR-timeout must stay stopped. Explicit reconnect calls
+			// StartInstance themselves. Restarting here creates an endless QR loop
+			// that can keep the WhatsApp account permanently rate-limited.
 			return
 		default:
 			time.Sleep(1000 * time.Millisecond)
@@ -635,29 +652,35 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 }
 
 func schedulePresenceUpdates(mycli *MyClient) {
+	if !mycli.Instance.AlwaysOnline {
+		mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Always online is disabled, skipping presence updates", mycli.userID)
+		return
+	}
+
 	ticker := time.NewTicker(1 * time.Minute)
 	defer ticker.Stop()
 
 	for {
-		select {
-		case <-ticker.C:
-			// Verificar se a instância ainda existe
-			_, err := mycli.instanceRepository.GetInstanceByID(mycli.userID)
-			if err != nil {
-				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Instance no longer exists, stopping presence updates", mycli.userID)
-				return // Encerra a goroutine se a instância não existir mais
-			}
-
-			processPresenceUpdates(mycli)
-
-			ticker.Stop()
-			randomInterval := time.Duration(1+rand.Intn(3)) * time.Hour
-			ticker = time.NewTicker(randomInterval)
-
-		case <-mycli.killChannel[mycli.userID]:
-			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Received kill signal, stopping presence updates", mycli.userID)
-			return // Encerra a goroutine quando receber sinal de kill
+		<-ticker.C
+		if mycli.WAClient == nil || !mycli.WAClient.IsConnected() {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Client disconnected, stopping presence updates", mycli.userID)
+			return
 		}
+		// Verificar se a instância ainda existe
+		instance, err := mycli.instanceRepository.GetInstanceByID(mycli.userID)
+		if err != nil {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Instance no longer exists, stopping presence updates", mycli.userID)
+			return // Encerra a goroutine se a instância não existir mais
+		}
+		if !instance.AlwaysOnline {
+			mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Always online was disabled, stopping presence updates", mycli.userID)
+			return
+		}
+
+		processPresenceUpdates(mycli)
+
+		randomInterval := time.Duration(1+rand.Intn(3)) * time.Hour
+		ticker.Reset(randomInterval)
 	}
 }
 
@@ -741,10 +764,6 @@ func (mycli *MyClient) handleQRCodes(codes []string) {
 				}
 				mycli.teardownQR(fmt.Sprintf("Maximum QR code count (%d) reached", mycli.config.QrcodeMaxCount), true)
 				return
-			}
-
-			if mycli.config.LogType != "json" {
-				fmt.Println("QR code:\n", code)
 			}
 
 			image, _ := qrcode.Encode(code, qrcode.Medium, 256)
@@ -941,6 +960,11 @@ func (mycli *MyClient) myEventHandler(rawEvt interface{}) {
 				} else {
 					mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Marked self as unavailable (alwaysOnline=false)", mycli.userID)
 				}
+
+				// Preserve mobile notifications without marking messages as read.
+				// Do not force SetPassive(true): it caused periodic linked-session EOFs.
+				mycli.WAClient.SetForceActiveDeliveryReceipts(false)
+				mycli.loggerWrapper.GetLogger(mycli.userID).LogInfo("[%s] Inactive delivery receipts enabled for linked-device mode", mycli.userID)
 			}
 
 			mycli.Instance.Connected = true
