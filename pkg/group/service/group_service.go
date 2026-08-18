@@ -122,7 +122,7 @@ func (g *groupService) ensureClientConnected(instanceId string) (*whatsmeow.Clie
 
 	if client == nil {
 		g.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := g.whatsmeowService.StartInstance(instanceId)
+		err := g.whatsmeowService.RestoreConnectedInstance(instanceId)
 		if err != nil {
 			g.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
 			return nil, errors.New("no active session found")

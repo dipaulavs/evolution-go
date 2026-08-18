@@ -6,7 +6,7 @@ Loop9 production safeguards that are not present in that release.
 ## Release
 
 - Branch: `production/0.7.2-loop9`
-- Version/image: `0.7.2-loop9.1`
+- Version/image: `0.7.2-loop9.2`
 - Previous production image: `0.7.0-loop9.8`
 
 ## Preserved safeguards
@@ -22,6 +22,10 @@ Loop9 production safeguards that are not present in that release.
 6. QR credentials are never printed to logs.
 7. Omitting `webhookUrl` during reconnect preserves the current route. An
    explicit empty value still clears it.
+8. Ordinary API operations restore only sessions marked connected in the
+   database. A disconnected instance requires an explicit connect or pair, so a
+   failed send or background group check cannot open QR pairing by itself.
+9. Cache-cleanup logs never include instance tokens.
 
 ## QR cooldown fix
 
@@ -37,9 +41,9 @@ cooldown from being continuously renewed.
 ## Validation
 
 ```bash
-docker build --target build --build-arg VERSION=0.7.2-loop9.1 \
-  -t evolution-go-build:0.7.2-loop9.1 .
-docker run --rm evolution-go-build:0.7.2-loop9.1 go test ./...
+docker build --target build --build-arg VERSION=0.7.2-loop9.2 \
+  -t evolution-go-build:0.7.2-loop9.2 .
+docker run --rm evolution-go-build:0.7.2-loop9.2 go test ./...
 ```
 
 Production rollout must use `stop-first`, retain the previous image locally and

@@ -52,7 +52,7 @@ func (n *newsletterService) ensureClientConnected(instanceId string) (*whatsmeow
 
 	if client == nil {
 		n.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := n.whatsmeowService.StartInstance(instanceId)
+		err := n.whatsmeowService.RestoreConnectedInstance(instanceId)
 		if err != nil {
 			n.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
 			return nil, errors.New("no active session found")

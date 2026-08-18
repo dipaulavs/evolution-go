@@ -100,7 +100,7 @@ func (m *messageService) ensureClientConnected(instanceId string) (*whatsmeow.Cl
 
 	if client == nil {
 		m.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := m.whatsmeowService.StartInstance(instanceId)
+		err := m.whatsmeowService.RestoreConnectedInstance(instanceId)
 		if err != nil {
 			m.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
 			return nil, errors.New("no active session found")

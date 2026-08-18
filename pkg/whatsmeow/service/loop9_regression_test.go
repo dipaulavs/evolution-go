@@ -43,6 +43,15 @@ func TestApplyWhatsAppVersionIgnoresIncompleteVersion(t *testing.T) {
 	}
 }
 
+func TestRestoreRequiresPersistedConnectedState(t *testing.T) {
+	if shouldRestorePersistedInstance(false) {
+		t.Fatal("disconnected instance would be restored implicitly")
+	}
+	if !shouldRestorePersistedInstance(true) {
+		t.Fatal("connected instance would not be recovered after a runtime restart")
+	}
+}
+
 func TestLoop9ConnectionSafetyPatterns(t *testing.T) {
 	source, err := os.ReadFile("whatsmeow.go")
 	if err != nil {
@@ -67,6 +76,7 @@ func TestLoop9ConnectionSafetyPatterns(t *testing.T) {
 		`fmt.Printf("QR code:`,
 		"Restarting client",
 		"SetPassive(context.Background(), true)",
+		"UserInfo cache cleared for token",
 	}
 	for _, pattern := range forbidden {
 		if strings.Contains(text, pattern) {

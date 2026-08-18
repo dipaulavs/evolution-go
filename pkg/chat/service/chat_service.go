@@ -45,7 +45,7 @@ func (c *chatService) ensureClientConnected(instanceId string) (*whatsmeow.Clien
 
 	if client == nil {
 		c.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := c.whatsmeowService.StartInstance(instanceId)
+		err := c.whatsmeowService.RestoreConnectedInstance(instanceId)
 		if err != nil {
 			c.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
 			return nil, errors.New("no active session found")

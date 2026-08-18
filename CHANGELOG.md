@@ -1,5 +1,16 @@
 # Evolution GO - Changelog
 
+## v0.7.2-loop9.2
+
+**Docker:** `evolution-go:0.7.2-loop9.2`
+
+- API operations no longer open a new QR pairing session for an instance whose
+  persisted state is disconnected. Only explicit connect and pair requests may
+  restart pairing; previously connected sessions can still recover after a
+  runtime restart.
+- Send retries no longer force a reconnect after receiving "no active session".
+- Instance tokens are no longer included in cache-cleanup log messages.
+
 ## v0.7.2-loop9.1
 
 **Docker:** `evolution-go:0.7.2-loop9.1`

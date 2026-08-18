@@ -385,7 +385,7 @@ func (s *sendService) ensureClientConnected(instanceId string) (*whatsmeow.Clien
 
 	if client == nil {
 		s.loggerWrapper.GetLogger(instanceId).LogInfo("[%s] No client found, attempting to start new instance", instanceId)
-		err := s.whatsmeowService.StartInstance(instanceId)
+		err := s.whatsmeowService.RestoreConnectedInstance(instanceId)
 		if err != nil {
 			s.loggerWrapper.GetLogger(instanceId).LogError("[%s] Failed to start instance: %v", instanceId, err)
 			return nil, errors.New("no active session found")
@@ -429,7 +429,7 @@ func (s *sendService) ensureClientConnectedWithRetry(instanceId string, maxRetri
 		}
 
 		// Check if it's a disconnection error that we can retry
-		if err.Error() == "client disconnected" || err.Error() == "no active session found" {
+		if err.Error() == "client disconnected" {
 			s.loggerWrapper.GetLogger(instanceId).LogWarn("[%s] Client disconnected on attempt %d/%d, attempting reconnection...", instanceId, attempt, maxRetries)
 
 			// Attempt to reconnect the client
