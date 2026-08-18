@@ -27,7 +27,7 @@ type GroupService interface {
 	SetGroupName(data *SetGroupNameStruct, instance *instance_model.Instance) error
 	SetGroupDescription(data *SetGroupDescriptionStruct, instance *instance_model.Instance) error
 	CreateGroup(data *CreateGroupStruct, instance *instance_model.Instance) (gin.H, error)
-	UpdateParticipant(data *AddParticipantStruct, instance *instance_model.Instance) error
+	UpdateParticipant(data *AddParticipantStruct, instance *instance_model.Instance) ([]ParticipantUpdateResult, error)
 	UpdateGroupSettings(data *UpdateGroupSettingsStruct, instance *instance_model.Instance) error
 	GetGroupRequestParticipants(data *GetGroupRequestParticipantsStruct, instance *instance_model.Instance) ([]EnrichedGroupParticipantRequest, error)
 	UpdateGroupRequestParticipants(data *UpdateGroupRequestParticipantsStruct, instance *instance_model.Instance) ([]types.GroupParticipant, error)
@@ -84,6 +84,45 @@ type AddParticipantStruct struct {
 	GroupJID     types.JID                   `json:"groupJid"`
 	Participants []string                    `json:"participants"`
 	Action       whatsmeow.ParticipantChange `json:"action"`
+}
+
+type ParticipantAddRequestResult struct {
+	Code       string    `json:"code"`
+	Expiration time.Time `json:"expiration"`
+}
+
+type ParticipantUpdateResult struct {
+	JID         string                       `json:"jid"`
+	PhoneNumber string                       `json:"phoneNumber,omitempty"`
+	LID         string                       `json:"lid,omitempty"`
+	Error       int                          `json:"error"`
+	AddRequest  *ParticipantAddRequestResult `json:"addRequest,omitempty"`
+}
+
+func participantUpdateResults(participants []types.GroupParticipant) []ParticipantUpdateResult {
+	results := make([]ParticipantUpdateResult, 0, len(participants))
+	for _, participant := range participants {
+		result := ParticipantUpdateResult{
+			Error: participant.Error,
+		}
+		if !participant.JID.IsEmpty() {
+			result.JID = participant.JID.String()
+		}
+		if !participant.PhoneNumber.IsEmpty() {
+			result.PhoneNumber = participant.PhoneNumber.String()
+		}
+		if !participant.LID.IsEmpty() {
+			result.LID = participant.LID.String()
+		}
+		if participant.AddRequest != nil {
+			result.AddRequest = &ParticipantAddRequestResult{
+				Code:       participant.AddRequest.Code,
+				Expiration: participant.AddRequest.Expiration,
+			}
+		}
+		results = append(results, result)
+	}
+	return results
 }
 
 type JoinGroupStruct struct {
@@ -381,10 +420,10 @@ func (g *groupService) CreateGroup(data *CreateGroupStruct, instance *instance_m
 	return response, nil
 }
 
-func (g *groupService) UpdateParticipant(data *AddParticipantStruct, instance *instance_model.Instance) error {
+func (g *groupService) UpdateParticipant(data *AddParticipantStruct, instance *instance_model.Instance) ([]ParticipantUpdateResult, error) {
 	client, err := g.ensureClientConnected(instance.Id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var participants []types.JID
@@ -393,17 +432,17 @@ func (g *groupService) UpdateParticipant(data *AddParticipantStruct, instance *i
 		participants = append(participants, recipient)
 		if !ok {
 			g.loggerWrapper.GetLogger(instance.Id).LogError("[%s] Error validating message fields", instance.Id)
-			return errors.New("invalid phone number")
+			return nil, errors.New("invalid phone number")
 		}
 	}
 
-	_, err = client.UpdateGroupParticipants(context.Background(), data.GroupJID, participants, data.Action)
+	updated, err := client.UpdateGroupParticipants(context.Background(), data.GroupJID, participants, data.Action)
 	if err != nil {
-		g.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error create group: %v", instance.Id, err)
-		return err
+		g.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error update group participants: %v", instance.Id, err)
+		return nil, err
 	}
 
-	return nil
+	return participantUpdateResults(updated), nil
 }
 
 func (g *groupService) GetMyGroups(instance *instance_model.Instance) ([]types.GroupInfo, error) {

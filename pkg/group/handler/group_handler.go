@@ -360,13 +360,13 @@ func (g *groupHandler) UpdateParticipant(ctx *gin.Context) {
 		return
 	}
 
-	err = g.groupService.UpdateParticipant(data, instance)
+	participants, err := g.groupService.UpdateParticipant(data, instance)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	ctx.JSON(http.StatusOK, gin.H{"message": "success"})
+	ctx.JSON(http.StatusOK, gin.H{"message": "success", "data": participants})
 }
 
 // Get my groups

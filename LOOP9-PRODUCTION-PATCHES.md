@@ -6,7 +6,7 @@ Loop9 production safeguards that are not present in that release.
 ## Release
 
 - Branch: `production/0.7.2-loop9`
-- Version/image: `0.7.2-loop9.2`
+- Version/image: `0.7.2-loop9.3`
 - Previous production image: `0.7.0-loop9.8`
 
 ## Preserved safeguards
@@ -26,6 +26,8 @@ Loop9 production safeguards that are not present in that release.
    database. A disconnected instance requires an explicit connect or pair, so a
    failed send or background group check cannot open QR pairing by itself.
 9. Cache-cleanup logs never include instance tokens.
+10. Group participant updates preserve the per-participant WhatsApp result
+    instead of turning rejections into a generic success response.
 
 ## QR cooldown fix
 
@@ -41,9 +43,9 @@ cooldown from being continuously renewed.
 ## Validation
 
 ```bash
-docker build --target build --build-arg VERSION=0.7.2-loop9.2 \
-  -t evolution-go-build:0.7.2-loop9.2 .
-docker run --rm evolution-go-build:0.7.2-loop9.2 go test ./...
+docker build --target build --build-arg VERSION=0.7.2-loop9.3 \
+  -t evolution-go-build:0.7.2-loop9.3 .
+docker run --rm evolution-go-build:0.7.2-loop9.3 go test ./...
 ```
 
 Production rollout must use `stop-first`, retain the previous image locally and

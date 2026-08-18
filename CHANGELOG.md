@@ -1,5 +1,16 @@
 # Evolution GO - Changelog
 
+## v0.7.2-loop9.3
+
+**Docker:** `evolution-go:0.7.2-loop9.3`
+
+- `POST /group/participant` now preserves and returns the per-participant
+  WhatsApp result, including JID, phone number, LID, error code and optional
+  add request. The previous handler discarded this result and returned a
+  generic success even when WhatsApp rejected the participant.
+- The response remains backward compatible with `message: "success"` and adds
+  the detailed results under `data`.
+
 ## v0.7.2-loop9.2
 
 **Docker:** `evolution-go:0.7.2-loop9.2`

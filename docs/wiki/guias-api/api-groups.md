@@ -299,14 +299,28 @@ Adiciona, remove ou promove participantes do grupo.
 **Resposta de Sucesso (200)**:
 ```json
 {
-  "message": "success"
+  "message": "success",
+  "data": [
+    {
+      "jid": "5511999999999@s.whatsapp.net",
+      "phoneNumber": "5511999999999@s.whatsapp.net",
+      "lid": "123456789012345@lid",
+      "error": 0
+    }
+  ]
 }
 ```
+
+`message: "success"` confirma que o WhatsApp processou a solicitação. O
+resultado real é individual: `error: 0` indica que a operação foi aceita para
+aquele participante. Quando o WhatsApp exigir convite por privacidade,
+`addRequest` também será devolvido. Para confirmar a entrada, consulte
+`POST /group/info` e confira o telefone ou o LID na lista de participantes.
 
 **Resposta de Erro (500)**:
 ```json
 {
-  "error": "error create group: 403 forbidden"
+  "error": "error update group participants: 403 forbidden"
 }
 ```
 
