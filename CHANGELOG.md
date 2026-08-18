@@ -1,5 +1,17 @@
 # Evolution GO - Changelog
 
+## v0.7.2-loop9.4
+
+**Docker:** `evolution-go:0.7.2-loop9.4`
+
+- `POST /group/participant` now applies the array validator to the lowercase
+  `participants` field documented by the API. The previous route incorrectly
+  sent the array through a scalar-JID validator and returned HTTP 400 before
+  the request reached WhatsApp.
+- Scalar JID validation no longer treats non-string JSON values as empty
+  strings. Field-specific validators and handlers remain responsible for
+  validating those values.
+
 ## v0.7.2-loop9.3
 
 **Docker:** `evolution-go:0.7.2-loop9.3`
