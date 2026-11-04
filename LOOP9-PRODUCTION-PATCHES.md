@@ -6,8 +6,8 @@ Loop9 production safeguards that are not present in that release.
 ## Release
 
 - Branch: `production/0.7.2-loop9`
-- Version/image: `0.7.2-loop9.5`
-- Previous production image: `0.7.2-loop9.4`
+- Version/image: `0.7.2-loop9.6`
+- Previous production image: `0.7.2-loop9.5`
 
 ## Preserved safeguards
 
@@ -34,6 +34,11 @@ Loop9 production safeguards that are not present in that release.
 12. WhatsApp sessions share one process-level SQL store and the bounded AUTH
     database pool. Reconnects no longer create orphan pools that retain idle
     PostgreSQL connections until the server reaches `max_connections`.
+13. whatsmeow pinned to upstream `a238105` ("client: handle `<status>` nodes",
+    same as evolution-go PR #220). The older pin never acked contacts' media
+    Status stanzas, so WhatsApp stalled the offline queue and closed the stream
+    with `<ack class="status" type="media"/>`; instances stayed `connected`
+    while receiving nothing.
 
 ## QR cooldown fix
 
@@ -49,9 +54,9 @@ cooldown from being continuously renewed.
 ## Validation
 
 ```bash
-docker build --target build --build-arg VERSION=0.7.2-loop9.5 \
-  -t evolution-go-build:0.7.2-loop9.5 .
-docker run --rm evolution-go-build:0.7.2-loop9.5 go test ./...
+docker build --target build --build-arg VERSION=0.7.2-loop9.6 \
+  -t evolution-go-build:0.7.2-loop9.6 .
+docker run --rm evolution-go-build:0.7.2-loop9.6 go test ./...
 ```
 
 Production rollout must use `stop-first`, retain the previous image locally and
