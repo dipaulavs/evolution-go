@@ -104,6 +104,7 @@ func applyWhatsAppVersion(version clientVersion) {
 type whatsmeowService struct {
 	instanceRepository instance_repository.InstanceRepository
 	authDB             *sql.DB
+	sessionStore       *sessionStoreState
 	messageRepository  message_repository.MessageRepository
 	labelRepository    label_repository.LabelRepository
 	pollService        poll_service.PollService // NOVO: Serviço de enquetes
@@ -122,6 +123,28 @@ type whatsmeowService struct {
 	natsProducer       producer_interfaces.Producer
 	loggerWrapper      *logger_wrapper.LoggerManager
 	passkeyCeremony    *ceremony.Store
+}
+
+type sessionStoreState struct {
+	mu        sync.Mutex
+	container *sqlstore.Container
+	create    func() (*sqlstore.Container, error)
+}
+
+func (s *sessionStoreState) get() (*sqlstore.Container, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.container != nil {
+		return s.container, nil
+	}
+
+	container, err := s.create()
+	if err != nil {
+		return nil, err
+	}
+	s.container = container
+	return container, nil
 }
 
 type MyClient struct {
@@ -339,27 +362,10 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		}
 	}
 
-	var container *sqlstore.Container
-
-	if w.config.WaDebug != "" {
-		dbLog := waLog.Stdout("Database", w.config.WaDebug, true)
-		if w.config.PostgresAuthDB != "" {
-			container, err = sqlstore.New(context.Background(), "postgres", w.config.PostgresAuthDB, dbLog)
-		} else {
-			dsn := fmt.Sprintf("file:%s/dbdata/main.db?_pragma=foreign_keys(1)&_busy_timeout=5000&cache=shared&mode=rwc&_journal_mode=WAL", w.exPath)
-			container, err = sqlstore.New(context.Background(), "sqlite", dsn, dbLog)
-		}
-	} else {
-		if w.config.PostgresAuthDB != "" {
-			container, err = sqlstore.New(context.Background(), "postgres", w.config.PostgresAuthDB, nil)
-		} else {
-			dsn := fmt.Sprintf("file:%s/dbdata/main.db?_pragma=foreign_keys(1)&_busy_timeout=5000&cache=shared&mode=rwc&_journal_mode=WAL", w.exPath)
-			container, err = sqlstore.New(context.Background(), "sqlite", dsn, nil)
-		}
-	}
+	container, err := w.sessionStore.get()
 
 	if err != nil {
-		w.loggerWrapper.GetLogger(cd.Instance.Id).LogError("[%s] Failed to create container: %v", cd.Instance.Id, err)
+		w.loggerWrapper.GetLogger(cd.Instance.Id).LogError("[%s] Failed to get shared session store: %v", cd.Instance.Id, err)
 		return
 	}
 
@@ -2856,9 +2862,32 @@ func NewWhatsmeowService(
 	// Inicializar PollService de forma segura
 	pollSvc := poll_service.NewPollService(authDB, loggerWrapper)
 
+	var dbLog waLog.Logger
+	if config.WaDebug != "" {
+		dbLog = waLog.Stdout("Database", config.WaDebug, true)
+	}
+
+	sessionStore := &sessionStoreState{create: func() (*sqlstore.Container, error) {
+		if config.PostgresAuthDB != "" {
+			if authDB == nil {
+				return nil, fmt.Errorf("PostgreSQL session store requires auth database")
+			}
+
+			container := sqlstore.NewWithDB(authDB, "postgres", dbLog)
+			if err := container.Upgrade(context.Background()); err != nil {
+				return nil, fmt.Errorf("failed to upgrade shared PostgreSQL session store: %w", err)
+			}
+			return container, nil
+		}
+
+		dsn := fmt.Sprintf("file:%s/dbdata/main.db?_pragma=foreign_keys(1)&_busy_timeout=5000&cache=shared&mode=rwc&_journal_mode=WAL", exPath)
+		return sqlstore.New(context.Background(), "sqlite", dsn, dbLog)
+	}}
+
 	return &whatsmeowService{
 		instanceRepository: instanceRepository,
 		authDB:             authDB,
+		sessionStore:       sessionStore,
 		messageRepository:  messageRepository,
 		labelRepository:    labelRepository,
 		pollService:        pollSvc, // NOVO: Serviço de enquetes

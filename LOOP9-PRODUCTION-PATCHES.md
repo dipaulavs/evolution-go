@@ -6,8 +6,8 @@ Loop9 production safeguards that are not present in that release.
 ## Release
 
 - Branch: `production/0.7.2-loop9`
-- Version/image: `0.7.2-loop9.4`
-- Previous production image: `0.7.0-loop9.8`
+- Version/image: `0.7.2-loop9.5`
+- Previous production image: `0.7.2-loop9.4`
 
 ## Preserved safeguards
 
@@ -31,6 +31,9 @@ Loop9 production safeguards that are not present in that release.
 11. The group-participant route validates the documented lowercase
     `participants` array with the array validator, instead of rejecting it as
     an empty scalar field.
+12. WhatsApp sessions share one process-level SQL store and the bounded AUTH
+    database pool. Reconnects no longer create orphan pools that retain idle
+    PostgreSQL connections until the server reaches `max_connections`.
 
 ## QR cooldown fix
 
@@ -46,9 +49,9 @@ cooldown from being continuously renewed.
 ## Validation
 
 ```bash
-docker build --target build --build-arg VERSION=0.7.2-loop9.4 \
-  -t evolution-go-build:0.7.2-loop9.4 .
-docker run --rm evolution-go-build:0.7.2-loop9.4 go test ./...
+docker build --target build --build-arg VERSION=0.7.2-loop9.5 \
+  -t evolution-go-build:0.7.2-loop9.5 .
+docker run --rm evolution-go-build:0.7.2-loop9.5 go test ./...
 ```
 
 Production rollout must use `stop-first`, retain the previous image locally and
