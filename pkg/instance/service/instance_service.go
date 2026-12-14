@@ -282,13 +282,23 @@ func (i instances) Connect(data *ConnectStruct, instance *instance_model.Instanc
 	if !isInstanceRunning {
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Starting new client instance", instance.Id)
 
-		i.killChannel[instance.Id] = make(chan bool)
+		whatsmeow_service.RuntimeMapsMu.Lock()
+		killCh := make(chan bool, 1)
+		if prev, exists := i.killChannel[instance.Id]; exists && prev != nil {
+			select {
+			case prev <- true:
+			default:
+			}
+		}
+		i.killChannel[instance.Id] = killCh
+		whatsmeow_service.RuntimeMapsMu.Unlock()
 
 		clientData := &whatsmeow_service.ClientData{
 			Instance:      instance,
 			Subscriptions: subscribedEvents,
 			Phone:         data.Phone,
 			IsProxy:       false,
+			KillChan:      killCh,
 		}
 
 		if instance.Proxy != "" || i.config.ProxyHost != "" {
@@ -341,9 +351,19 @@ func (i instances) Disconnect(instance *instance_model.Instance) (*instance_mode
 	if client.IsConnected() {
 		if client.IsLoggedIn() {
 			i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Disconnection successful", instance.Id)
-			i.killChannel[instance.Id] <- true
+			whatsmeow_service.RuntimeMapsMu.RLock()
+			killCh := i.killChannel[instance.Id]
+			whatsmeow_service.RuntimeMapsMu.RUnlock()
+			if killCh != nil {
+				select {
+				case killCh <- true:
+				default:
+				}
+			}
 
 			instance.Events = ""
+			instance.Connected = false
+			instance.DisconnectReason = "Manual disconnect"
 
 			err := i.instanceRepository.Update(instance)
 			if err != nil {
@@ -376,13 +396,16 @@ func (i instances) Logout(instance *instance_model.Instance) (*instance_model.In
 			return instance, err
 		}
 
-		select {
-		case i.killChannel[instance.Id] <- true:
-		case <-time.After(5 * time.Second):
+		whatsmeow_service.RuntimeMapsMu.Lock()
+		if killCh := i.killChannel[instance.Id]; killCh != nil {
+			select {
+			case killCh <- true:
+			default:
+			}
 		}
-
 		delete(i.clientPointer, instance.Id)
 		delete(i.killChannel, instance.Id)
+		whatsmeow_service.RuntimeMapsMu.Unlock()
 
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Logout successful", instance.Id)
 		return instance, nil
@@ -391,13 +414,16 @@ func (i instances) Logout(instance *instance_model.Instance) (*instance_model.In
 	if client.IsConnected() {
 		client.Disconnect()
 
-		select {
-		case i.killChannel[instance.Id] <- true:
-		case <-time.After(5 * time.Second):
+		whatsmeow_service.RuntimeMapsMu.Lock()
+		if killCh := i.killChannel[instance.Id]; killCh != nil {
+			select {
+			case killCh <- true:
+			default:
+			}
 		}
-
 		delete(i.clientPointer, instance.Id)
 		delete(i.killChannel, instance.Id)
+		whatsmeow_service.RuntimeMapsMu.Unlock()
 
 		i.loggerWrapper.GetLogger(instance.Id).LogInfo("[%s] Disconnection successful", instance.Id)
 		return instance, nil
@@ -619,11 +645,16 @@ func (i instances) Delete(id string) error {
 	}
 
 	// Limpar todos os recursos da instância antes de deletar
+	whatsmeow_service.RuntimeMapsMu.Lock()
 	delete(i.clientPointer, instance.Id)
-	if i.killChannel[instance.Id] != nil {
-		close(i.killChannel[instance.Id])
+	if killCh := i.killChannel[instance.Id]; killCh != nil {
+		select {
+		case killCh <- true:
+		default:
+		}
 		delete(i.killChannel, instance.Id)
 	}
+	whatsmeow_service.RuntimeMapsMu.Unlock()
 
 	// Limpar cache via whatsmeow service
 	err = i.whatsmeowService.ClearInstanceCache(instance.Id, instance.Token)
@@ -737,13 +768,31 @@ func (i instances) ForceReconnect(instanceId string, number string) error {
 
 	subscribedEvents := strings.Split(instance.Events, ",")
 
-	i.killChannel[instance.Id] = make(chan bool)
+	whatsmeow_service.RuntimeMapsMu.Lock()
+	prevClient := i.clientPointer[instance.Id]
+	if prevClient != nil {
+		if prevKill := i.killChannel[instance.Id]; prevKill != nil {
+			select {
+			case prevKill <- true:
+			default:
+			}
+		}
+		delete(i.clientPointer, instance.Id)
+	}
+	killCh := make(chan bool, 1)
+	i.killChannel[instance.Id] = killCh
+	whatsmeow_service.RuntimeMapsMu.Unlock()
+
+	if prevClient != nil {
+		prevClient.Disconnect()
+	}
 
 	clientData := &whatsmeow_service.ClientData{
 		Instance:      instance,
 		Subscriptions: subscribedEvents,
 		Phone:         "",
 		IsProxy:       false,
+		KillChan:      killCh,
 	}
 
 	if instance.Proxy != "" || i.config.ProxyHost != "" {
@@ -757,19 +806,6 @@ func (i instances) ForceReconnect(instanceId string, number string) error {
 		if proxyConfig.Host != "" || i.config.ProxyHost != "" {
 			clientData.IsProxy = true
 		}
-	}
-
-	if i.clientPointer[instance.Id] != nil {
-		client := i.clientPointer[instance.Id]
-		client.Disconnect()
-
-		select {
-		case i.killChannel[instance.Id] <- true:
-		case <-time.After(5 * time.Second):
-		}
-
-		delete(i.clientPointer, instance.Id)
-		delete(i.killChannel, instance.Id)
 	}
 
 	go i.whatsmeowService.StartClient(clientData)

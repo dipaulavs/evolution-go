@@ -3,8 +3,10 @@ package whatsmeow_service
 import (
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
+	instance_model "github.com/evolution-foundation/evolution-go/pkg/instance/model"
 	"go.mau.fi/whatsmeow/store"
 )
 
@@ -43,13 +45,89 @@ func TestApplyWhatsAppVersionIgnoresIncompleteVersion(t *testing.T) {
 	}
 }
 
-func TestRestoreRequiresPersistedConnectedState(t *testing.T) {
-	if shouldRestorePersistedInstance(false) {
-		t.Fatal("disconnected instance would be restored implicitly")
+func TestRestoreRequiresPersistedConnectedOrTransientReconnectState(t *testing.T) {
+	cases := []struct {
+		name string
+		inst *instance_model.Instance
+		want bool
+	}{
+		{
+			name: "nil instance",
+			inst: nil,
+			want: false,
+		},
+		{
+			name: "connected instance",
+			inst: &instance_model.Instance{Connected: true, Jid: "553180160822:11@s.whatsapp.net"},
+			want: true,
+		},
+		{
+			name: "paired instance interrupted mid-reconnect",
+			inst: &instance_model.Instance{Connected: false, Jid: "553180160822:11@s.whatsapp.net", DisconnectReason: "Reconnecting"},
+			want: true,
+		},
+		{
+			name: "paired instance after websocket close",
+			inst: &instance_model.Instance{Connected: false, Jid: "553195220090:2@s.whatsapp.net", DisconnectReason: "Disconnected emitted because the websocket is closed by the server."},
+			want: true,
+		},
+		{
+			name: "unpaired instance must not auto-start QR loop",
+			inst: &instance_model.Instance{Connected: false, Jid: "", DisconnectReason: "Reconnecting"},
+			want: false,
+		},
+		{
+			name: "logged out instance must stay stopped",
+			inst: &instance_model.Instance{Connected: false, Jid: "553184778115:5@s.whatsapp.net", DisconnectReason: "401: logged out from another device"},
+			want: false,
+		},
+		{
+			name: "QR limit reached must stay stopped",
+			inst: &instance_model.Instance{Connected: false, Jid: "553184778115:4@s.whatsapp.net", DisconnectReason: "QR code limit reached (5)"},
+			want: false,
+		},
+		{
+			name: "manual disconnect must stay stopped",
+			inst: &instance_model.Instance{Connected: false, Jid: "553180160822:11@s.whatsapp.net", DisconnectReason: "Manual disconnect"},
+			want: false,
+		},
+		{
+			name: "empty reason disconnected must stay stopped",
+			inst: &instance_model.Instance{Connected: false, Jid: "553180160822:11@s.whatsapp.net", DisconnectReason: ""},
+			want: false,
+		},
 	}
-	if !shouldRestorePersistedInstance(true) {
-		t.Fatal("connected instance would not be recovered after a runtime restart")
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := shouldRestorePersistedInstance(tc.inst); got != tc.want {
+				t.Fatalf("shouldRestorePersistedInstance(%+v) = %v, want %v", tc.inst, got, tc.want)
+			}
+		})
 	}
+}
+
+func TestKillChannelMapConcurrentAccessIsSafe(t *testing.T) {
+	killMap := make(map[string](chan bool))
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		id := "inst-" + string(rune('a'+(i%4)))
+		wg.Add(1)
+		go func(instanceID string) {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				ch := setKillChannel(killMap, instanceID)
+				_, _ = getKillChannel(killMap, instanceID)
+				signalKillChannel(killMap, instanceID)
+				select {
+				case <-ch:
+				default:
+				}
+				deleteKillChannel(killMap, instanceID)
+			}
+		}(id)
+	}
+	wg.Wait()
 }
 
 func TestLoop9ConnectionSafetyPatterns(t *testing.T) {
